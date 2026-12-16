@@ -1,0 +1,35 @@
+# Zabbix 7.0 (server + web + PostgreSQL). 같은 폴더 .env 에 ZBX_DB_PASSWORD 를 둔다.
+# 웹: 8080 (방화벽에서 내 IP만 허용), 서버 10051 은 127.0.0.1 에만 연다(같은 서버의 agent2 용).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    environment:
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+    ports: ["127.0.0.1:10051:10051"]
+    depends_on: [postgres]
+    restart: unless-stopped
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      POSTGRES_DB: zabbix
+      PHP_TZ: Asia/Seoul
+    ports: ["8080:8080"]
+    depends_on: [zabbix-server]
+    restart: unless-stopped
+volumes:
+  pgdata:
