@@ -54,3 +54,11 @@ verdict="$(echo "$ai" | grep -o '판정: *\(협업 정상\|재작업 필요\|사
 echo "[AI 판정]"; echo "$ai"
 echo "=== 최종: ${verdict:-판정: 사람에게 넘김 (판정 없음)} ==="
 echo "문서: $DIR"
+
+# 판정을 해당 Zabbix 장애에 메시지로 남긴다 (확인 처리는 사람 몫이라 하지 않음)
+EV="$(cat "$DIR/trigger" 2>/dev/null)"
+if [[ "$EV" =~ ^[0-9]+$ ]]; then
+  MSG="[AI 총괄] ${verdict:-판정 없음} | 사건 $(basename "$DIR") | $(echo "$ai" | grep -v '^\s*$')"
+  ( cd "$HOME/zabbix-mcp" && EV="$EV" MSG="$MSG" .venv/bin/python -c "import os, server as s; s._api('event.acknowledge', {'eventids': [os.environ['EV']], 'action': 4, 'message': os.environ['MSG'][:1500]})" ) \
+    && echo "Zabbix 장애(eventid $EV)에 판정 기록 완료"
+fi

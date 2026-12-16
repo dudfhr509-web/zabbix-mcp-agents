@@ -19,7 +19,7 @@ echo "[1/3] 모니터링 에이전트: 사실 수집 중..."
 MON_PROMPT="너는 모니터링 에이전트다. tencent-server 에 장애가 났다(Zabbix eventid: ${EVENT_ID:-미지정}). zabbix·logs 도구로 '사실'만 모아라.
 원인 해석이나 수정안은 쓰지 마라(그건 개발 에이전트 몫이다). 아무것도 바꾸지 마라.
 반드시 볼 것: get_problems(열린 장애, 'Zabbix server' 호스트 것은 제외), get_metric_history('CPU utilization' 30분),
-get_host_overview, get_top_processes, search_logs('error', 15분).
+get_host_overview, get_top_processes, list_log_sources(컨테이너 상태), search_logs('error', 15분).
 아래 양식 그대로, 한국어로, 수치와 시각을 넣어서 써라. 제목 줄을 바꾸지 마라.
 ## 증상
 ## 시작 시각
