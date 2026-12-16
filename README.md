@@ -25,11 +25,13 @@ flowchart LR
 | `incident_response.sh` | 시나리오 1 — 모니터링 에이전트 → 개발 에이전트 (문서로 일을 넘김) |
 | `verify_deploy.sh` | 시나리오 2 — 배포 직후 규칙 검사 + AI 판정, 이상이면 배포 실패 |
 | `supervise.sh` | 시나리오 3 — 총괄 에이전트: 규칙 검사 + AI 판정, Zabbix로 결과 재확인 |
+| `incident_watch.sh` | 장애 자동 감지 (cron 1분마다) — High 이상·같은 장애 1회·시간당 3건까지만 장애 대응을 자동 시작 |
 | `zabbix/docker-compose.yml` | Zabbix 7.0 (server·web·PostgreSQL) |
 
 ## 설계 원칙
 - **도구는 조회만**: 재시작·삭제·배포 같은 실행 도구는 MCP에 없다. 위험한 조치는 `[사람 승인 필요]`로 제안만 한다.
 - **역할별 권한 분리**: 모니터링(zabbix·logs) / 개발(코드 읽기·logs) / 총괄(zabbix만). Bash·파일 수정은 모두 금지.
+  개발 에이전트는 명령 기록·토큰(.env)·SSH 키·Claude 설정 읽기도 금지.
 - **규칙 + AI 이중 판정**: 확실한 것(컨테이너 상태, HTTP 200, 양식)은 코드로, 해석은 AI(Claude Haiku)로.
 - **말보다 결과**: 총괄은 문서의 '해결' 표현을 믿지 않고 Zabbix에서 장애가 실제로 닫혔는지 확인한다.
 
@@ -46,14 +48,17 @@ claude mcp add --scope user zabbix -- $PWD/.venv/bin/python $PWD/server.py
 claude mcp add --scope user logs   -- $PWD/.venv/bin/python $PWD/logs_server.py
 ```
 배포 확인은 shop-cs-agent의 GitHub Actions 배포 마지막 단계에서 `~/zabbix-mcp/verify_deploy.sh` 를 실행한다.
+장애 자동 감지: `crontab` 에 `* * * * * $HOME/zabbix-mcp/incident_watch.sh`
 
 ## 시연 결과 (2026-12-16)
 - **배포 확인**: main push → 자동 배포 → 규칙 6개 통과 + AI `판정: 정상` → Actions 성공
-- **장애 대응**: CPU 부하(stress-ng) → Zabbix High 장애 → 모니터링 리포트 → 개발 조치안(종료는 사람 승인) → 총괄 `판정: 사람에게 넘김`
-  - 총괄이 개발 에이전트의 **리포트에 없는 근거**를 찾아내 지적함
+- **장애 대응 (자동)**: CPU 부하(stress-ng) → Zabbix High 장애 → **2분 안에 자동 감지** → 모니터링 리포트 → 개발 조치안(종료는 사람 승인) → 총괄 `판정: 사람에게 넘김` (71초, 규칙 16개 통과)
+  - 총괄이 개발 에이전트의 **리포트에 없는 근거**를 두 번 모두 찾아내 지적함
+  - 그 근거를 따라가 보니 개발 에이전트가 명령 기록(`~/.bash_history`)까지 읽고 있었음 → 읽기 금지 경로를 추가해 막음
 - **첫 점검에서 실제 위협 발견**: SSH 비밀번호 무차별 대입 시도(외부 IP 6곳, 17회, 성공 없음)
 
 ## 한계 / 다음 단계
-- 장애 대응 시작은 아직 수동 → Zabbix 장애 발생 시 자동 호출
+- 자동 감지는 1분 간격 확인(폴링) → Zabbix 웹훅으로 즉시 호출
 - 일부러 만든 CPU 부하로만 시험 → 실제 앱 장애(에러 급증 등) 시나리오 추가
+- 총괄이 '사람에게 넘김'을 판정해도 알림이 없음 → 슬랙·메일 알림
 - SSH 비밀번호 로그인 끄기, root 로그인 막기
